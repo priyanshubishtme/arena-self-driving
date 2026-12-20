@@ -20,7 +20,9 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from src.agents.sarsa import SARSAAgent
 from src.data.loader import get_dataset_summary
+from src.envs.state_builder import ROAD_SCENARIOS, total_discrete_states
 from src.storage import artifacts_dir, checkpoints_dir, demonstrations_dir, ensure_storage_dirs
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -44,6 +46,7 @@ DOCUMENTS = {
 from src.simulation.roads import PACES
 
 Road = Literal["city", "highway", "express"]
+TrainingRoad = Literal["mixed", "standard", "city", "highway", "express"]
 
 
 class TrainingRequest(BaseModel):
@@ -52,7 +55,7 @@ class TrainingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     agent_type: Literal["S"] = "S"
-    road: Road | Literal["standard"] = "standard"
+    road: TrainingRoad = "mixed"
     episodes: int = Field(default=50, ge=1, le=10_000)
     learning_rate: float = Field(default=0.1, gt=0.0, le=1.0)
     gamma: float = Field(default=0.99, ge=0.0, le=1.0)
@@ -165,7 +168,7 @@ class NativeSessionRegistry:
             history_dir.mkdir(parents=True, exist_ok=False)
             command = [
                 sys.executable, str(PROJECT_ROOT / "scripts" / "train.py"),
-                "--episodes", "1", "--evaluation-only", "--resume",
+                "--episodes", "1", "--evaluation-only", "--resume", "--road", road,
                 "--history-dir", str(history_dir),
                 "--checkpoint-dir", str(checkpoints_dir()),
                 "--data-dir", str(demonstrations_dir()),
@@ -187,7 +190,12 @@ class NativeSessionRegistry:
             script_name = "play_human.py" if mode == "human" else "play_agent.py"
             try:
                 process = subprocess.Popen(
-                    [sys.executable, str(PROJECT_ROOT / "scripts" / script_name), "--target-speed", str(PACES[road])],
+                    [
+                        sys.executable,
+                        str(PROJECT_ROOT / "scripts" / script_name),
+                        "--road", road,
+                        "--target-speed", str(PACES[road]),
+                    ],
                     cwd=PROJECT_ROOT,
                     shell=False,
                 )
@@ -313,15 +321,17 @@ def stop_training(run_id: str) -> dict[str, object]:
 @app.get("/policy")
 def policy_snapshot() -> dict[str, object]:
     """Expose a read-only snapshot of the local SARSA checkpoint."""
-    import numpy as np
-
     try:
-        table = np.load(checkpoints_dir() / "sarsa_q_table.npy", allow_pickle=False)
-        if table.shape != (864, 5) or not np.isfinite(table).all():
-            raise ValueError("Invalid table")
+        agent = SARSAAgent()
+        agent.load(checkpoints_dir())
     except (OSError, ValueError, EOFError) as exc:
         raise HTTPException(status_code=503, detail="Checkpoint unavailable. Try again after training.") from exc
-    return {"values": table.tolist(), "actions": ["Left", "Idle", "Right", "Faster", "Slower"]}
+    return {
+        "values": agent.q_table.tolist(),
+        "actions": ["Left", "Idle", "Right", "Faster", "Slower"],
+        "scenarios": list(ROAD_SCENARIOS),
+        "states_per_scenario": total_discrete_states(include_scenarios=False),
+    }
 
 
 @app.get("/training/active")

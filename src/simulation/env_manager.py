@@ -20,6 +20,7 @@ import numpy as np
 from src.envs.actions import NUM_ACTIONS, action_name, validate_action
 from src.envs.highway_factory import create_highway_env
 from src.envs.state_builder import (
+    ROAD_SCENARIOS,
     build_discrete_state_with_lane,
     build_raw_state,
     total_discrete_states,
@@ -43,7 +44,7 @@ class StepResult:
     """Flattened continuous state vector retained for recorded transitions."""
 
     discrete_state: int
-    """Integer state index for tabular SARSA."""
+    """Scenario-aware integer state index for tabular SARSA."""
 
     reward: float
     """Scalar reward from the environment."""
@@ -89,7 +90,10 @@ class EnvManager:
         config_overrides: Optional[dict[str, Any]] = None,
         render_mode: Optional[str] = None,
     ) -> None:
-        self._config_overrides = config_overrides or {}
+        self._config_overrides = dict(config_overrides or {})
+        self._road = self._config_overrides.get("road") or "standard"
+        if self._road not in ROAD_SCENARIOS:
+            raise ValueError(f"Unknown road scenario: {self._road!r}")
         self._render_mode = render_mode
         self._env = None
         self._last_obs: Optional[np.ndarray] = None
@@ -120,6 +124,7 @@ class EnvManager:
             The initial observation/state after reset.
         """
         self.close()  # clean up any previous env
+        self._config_overrides["road"] = None if self._road == "standard" else self._road
 
         self._env = create_highway_env(
             config_overrides=self._config_overrides,
@@ -134,9 +139,9 @@ class EnvManager:
         obs, info = self._env.reset(**reset_kwargs)
         self._step_count = 0
         self._total_reward = 0.0
-        if (self._config_overrides or {}).get("road"):
+        if self._road != "standard":
             from src.simulation.roads import PACES, set_pace
-            set_pace(self._env.unwrapped, PACES[self._config_overrides["road"]], reset=True)
+            set_pace(self._env.unwrapped, PACES[self._road], reset=True)
             return self.refresh_observation()
         return self._initial_result(obs, info)
 
@@ -156,7 +161,10 @@ class EnvManager:
             raw_obs=self._last_obs,
             raw_state=build_raw_state(self._last_obs),
             discrete_state=build_discrete_state_with_lane(
-                self._last_obs, lane_index, lanes_count=self._lanes_count,
+                self._last_obs,
+                lane_index,
+                lanes_count=self._lanes_count,
+                scenario=self._road,
             ),
             reward=0.0,
             terminated=False,
@@ -208,7 +216,10 @@ class EnvManager:
             raw_obs=self._last_obs,
             raw_state=build_raw_state(self._last_obs),
             discrete_state=build_discrete_state_with_lane(
-                self._last_obs, lane_index, lanes_count=self._lanes_count,
+                self._last_obs,
+                lane_index,
+                lanes_count=self._lanes_count,
+                scenario=self._road,
             ),
             reward=float(reward),
             terminated=terminated,
@@ -254,6 +265,17 @@ class EnvManager:
     def is_open(self) -> bool:
         """True if the environment is currently active."""
         return self._is_open
+
+    @property
+    def road(self) -> str:
+        """Current road scenario represented in the shared Q-table state."""
+        return self._road
+
+    def set_road(self, road: str) -> None:
+        """Set the context used by the next observation and environment reset."""
+        if road not in ROAD_SCENARIOS:
+            raise ValueError(f"Unknown road scenario: {road!r}")
+        self._road = road
 
     @property
     def num_actions(self) -> int:

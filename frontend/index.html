@@ -56,7 +56,7 @@
 
 <h2>Train the agent</h2>
 <form class="panel" id="config">
-<div class="row"><label>Training pace <select id="trainingRoad" name="road"><option value="city">City · 12 m/s</option><option value="highway">Highway · 18 m/s</option><option value="express">Express · 24 m/s</option><option value="standard">HighwayEnv default</option></select></label><small>Training uses straight lanes at the selected pace.</small></div>
+<div class="row"><label>Training scenarios <select id="trainingRoad" name="road"><option value="mixed" selected>Mixed · City + Highway + Express</option><option value="city">City · 12 m/s only</option><option value="highway">Highway · 18 m/s only</option><option value="express">Express · 24 m/s only</option><option value="standard">HighwayEnv default only</option></select></label><small>Mixed mode balances scenarios by episode and updates one shared Q-table. Headless training uses straight lanes with each scenario's pace and reward range. Native human and agent sessions do use the selected City/Highway/Express lane geometry.</small></div>
 <div id="fields" class="grid"></div>
 <div class="row options"><label><input type="checkbox" name="resume" checked> Resume checkpoint</label><label><input type="checkbox" name="warm_start"> Learn from demos</label><small id="demos"></small></div>
 <div class="row"><button class="primary" id="start">Start training →</button><button type="button" id="stop" disabled>Stop run</button><span id="job" role="status"></span><a href="#insights">View live insights →</a></div>
@@ -66,6 +66,7 @@
 </section>
 <section id="insights">
 <div class="heading"><h2>Run insights</h2><select id="runs" aria-label="Run history"></select></div>
+<p class="caption" id="scenarioBreakdown">Scenario exposure will appear when episode history is available.</p>
 <div id="journey" hidden>
 <div><strong>Reward over the run</strong><small id="spanInfo"></small></div>
 <div class="comparison"><span id="firstReward"></span><span aria-hidden="true">→</span><span id="lastReward"></span><b id="rewardGain"></b></div>
@@ -85,12 +86,12 @@
 <section id="policy">
 
 <div class="heading"><h2>Inside the Q-table</h2><button id="reload">Reload checkpoint</button></div>
-<p>Choose a road situation to see how the checkpoint scores each action. Higher values indicate a larger expected discounted return.</p>
+<p>One shared checkpoint stores separate state ranges for Standard, City, Highway, and Express. Scenario is part of each state, so mixed training updates the corresponding rows rather than separate tables.</p>
 <div class="split">
-<div class="panel"><div class="heading"><h3>Road state</h3><label>State ID <input type="number" min="0" max="863" id="state" value="39"></label></div>
+<div class="panel"><div class="heading"><h3>Road state</h3><label>State ID <input type="number" min="0" max="3455" id="state" value="1767"></label></div>
 <div class="grid" id="features"></div></div>
 <div class="panel"><h3>Action values</h3><div id="values"></div><div id="decision"></div></div></div>
-<article class="panel matrix"><div class="heading"><h3>Policy matrix</h3><div class="row"><label><input id="learned" type="checkbox"> Nonzero rows</label><button id="prev">←</button><small id="pages"></small><button id="next">→</button></div></div><div class="tablewrap"><table><thead><tr><th>State</th><th>Left</th><th>Idle</th><th>Right</th><th>Faster</th><th>Slower</th></tr></thead><tbody id="matrix"></tbody></table></div><small>Choose a row to decode it above. Highlighted cells show the highest value in each state.</small></article>
+<article class="panel matrix"><div class="heading"><h3>Policy matrix</h3><div class="row"><label><input id="learned" type="checkbox"> Nonzero rows</label><button id="prev">←</button><small id="pages"></small><button id="next">→</button></div></div><div class="tablewrap"><table><thead><tr><th>Scenario</th><th>State</th><th>Left</th><th>Idle</th><th>Right</th><th>Faster</th><th>Slower</th></tr></thead><tbody id="matrix"></tbody></table></div><small>Choose a row to decode it above. Highlighted cells show the highest value in each state.</small></article>
 </section>
 <section id="guide">
 <div class="heading"><h2>Project documentation</h2><select id="docs" aria-label="Project document"></select></div>

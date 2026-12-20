@@ -355,7 +355,17 @@ timestamp
 ```
 
 The raw continuous state is retained for inspection and compatibility. The
-integer discrete state is what indexes the Q-table.
+integer discrete state is what indexes the Q-table. It includes a scenario
+context; Standard, City, Highway, and Express each occupy an 864-state block
+in the one 3,456 × 5 runtime table. Mixed training selects a scenario for each
+episode and writes that scenario into its episode metrics.
+
+Headless City, Highway, and Express episodes currently run the same straight
+HighwayEnv lane geometry with different target paces and speed-reward ranges.
+In native human recording and agent playback, `src/simulation/traffic.py`
+changes the HighwayEnv lane geometry for City and Express; Highway remains
+straight. Headless training does not call that route-geometry setup, so its
+mixed scenarios currently vary pace and reward range, not road curvature.
 
 ### 10.2 Episode metadata
 

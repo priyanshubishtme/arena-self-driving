@@ -32,11 +32,11 @@ py -3.12 -m venv .venv
 ## Present a complete experiment
 
 1. **Drive** opens a native Pygame session. On the setup screen use up/down for traffic, left/right for density, +/- for speed, square brackets for duration and M or / for a road preset. Press Enter or click Start. The gold car is yours. Use the radar to check traffic behind you.
-2. **Record** by tapping left/right once per lane and holding up/down for speed. N switches night and sunset, P pauses, H toggles telemetry, Escape discards. At a collision or timeout, S saves the demonstration and X discards it.
-3. **Train** with a short seeded run, for example 10 episodes, 100 steps and seed 7. Enable Learn from demos after saving a drive. Resume starts from the local checkpoint. Training writes to that checkpoint even when Resume is off. The bundled baseline remains in published/checkpoints.
+2. **Record** by tapping left/right once per lane and holding up/down for speed. Human recording uses the selected native route geometry: Highway is straight, while City and Express use curved lanes. The scenario is recorded in the shared state index. N switches night and sunset, P pauses, H toggles telemetry, Escape discards. At a collision or timeout, S saves the demonstration and X discards it.
+3. **Train** with a short seeded run, for example 10 episodes, 100 steps and seed 7. Mixed scenarios are the default: episodes rotate through City, Highway and Express while updating one shared, scenario-aware Q-table and checkpoint. Enable Learn from demos after saving a drive. Resume starts from the local checkpoint. The bundled baseline remains in published/checkpoints.
 4. **Open Insights** to monitor reward, steps, exploration, TD error and mean Q. Select a saved run or export CSV. Select a metric card and choose all episodes or the last 10, 25 or 50. Hover, tap or use the arrow keys for exact values. Toggle the rolling mean for up to ten consecutive episodes. The dashed line is the selected average. The signed value compares the focused episode with that average. CSV includes the entire run. Insights opens the latest training run. Reward over the run compares the first and latest 10 episodes, using smaller equal groups for short runs. It measures the selected run only.
-5. **Inspect** the Q-table by state ID or seven feature selectors. Compare all five actions. A greedy policy chooses a maximum and breaks ties randomly.
-6. **Watch agent** runs a new episode on the selected route with the current checkpoint. With proximity checks enabled, the playback controller can also request a pass behind slower traffic. It checks gaps ahead and behind, blocks occupied merges and waits four seconds between lane requests. These decisions are separate from the SARSA weights. Add --raw to scripts/play_agent.py to disable this for comparison. The browser animation is an interactive illustration. The native window runs the simulator. For controlled comparisons use the evaluation command below.
+5. **Inspect** the Q-table by state ID or eight feature selectors, including scenario. Compare all five actions. A greedy policy chooses a maximum and breaks ties randomly.
+6. **Watch agent** runs a new episode on the selected native route geometry with the current shared checkpoint. Highway is straight; City and Express use curved lanes. The scenario context selects the matching Q-table block. With proximity checks enabled, the playback controller can also request a pass behind slower traffic. It checks gaps ahead and behind, blocks occupied merges and waits four seconds between lane requests. These decisions are separate from the SARSA weights. Add --raw to scripts/play_agent.py to disable this for comparison. The browser animation is an interactive illustration. The native window runs the simulator. For controlled comparisons use the evaluation command below.
 
 ## Native session controls
 
@@ -59,15 +59,15 @@ Playback speed is a separate time multiplier from 0.25× to 2×. The target pace
 
 ## Road modes and display
 
-Native routes use four parallel HighwayEnv lanes and a default of 22 traffic vehicles. City follows a winding boulevard past storefronts and marked crossings at 12 m/s. Highway uses a straight tree-lined road at 18 m/s. Express follows gentle bends on a bridge at 24 m/s. The camera, simulator and radar use the same centreline. Lane following is automatic. The city has no intersection routing or pedestrian simulation. Traffic speeds vary so vehicles can catch up from behind. Changing pace does not automatically switch scenery.
+Native human recording and agent playback use four HighwayEnv lanes and a default of 22 traffic vehicles. `traffic.py` changes the lane geometry for City's winding boulevard and Express's gentle bridge bends; Highway remains straight. The camera, simulator and radar use the same centreline. Lane following is automatic. The city has no intersection routing or pedestrian simulation. Traffic speeds vary so vehicles can catch up from behind. Changing pace does not automatically switch scenery.
 
-Headless training uses the original straight-road task. The Training section accepts all three pace presets and the original HighwayEnv defaults. The CLI defaults to standard. Use --road city, --road highway or --road express with scripts/train.py. All modes share one table. Changing a preset does not train or replace the checkpoint. For example, to run a read-only policy evaluation use
+Mixed headless training assigns City, Highway and Express pace contexts to episodes in balanced, shuffled groups. Every episode updates the same runtime checkpoint; its scenario is encoded into the state index, so Q-values are visible in separate scenario ranges inside one matrix. `--road city`, `--road highway`, `--road express` and `--road standard` select one context instead. The CLI and dashboard default to `mixed`; the dashboard resumes the shared checkpoint by default. Headless training uses straight HighwayEnv lanes and changes the pace and speed-reward range; it does not train on the curved City/Express geometry used by native human recording and agent playback, or on intersections or pedestrians. Evaluation reports episode results by scenario. For a read-only mixed evaluation use
 
 ~~~powershell
-.\.venv\Scripts\python.exe scripts/train.py --evaluation-only --road express --seed 73 --episodes 5 --duration 100 --history-dir artifacts/runs/express-check
+.\.venv\Scripts\python.exe scripts/train.py --evaluation-only --resume --road mixed --seed 73 --episodes 6 --duration 100 --history-dir artifacts/runs/mixed-check
 ~~~
 
-Use the sun or moon in the header to switch themes. The Q-table supports a direct state number, seven feature selectors, a nonzero filter and a paginated matrix. Click a row to compare its five action values. The day and night coastal car artwork is AI-generated for this project. Dark mode is the default on first visit.
+Use the sun or moon in the header to switch themes. The Q-table supports a direct state number, scenario and seven driving-feature selectors, a nonzero filter and a paginated matrix. Click a row to compare its five action values. The day and night coastal car artwork is AI-generated for this project. Dark mode is the default on first visit.
 
 The three metric cards compare the last half of the selected episodes with the first half, excluding the middle episode for odd counts. Collision-free changes are in percentage points. The peak reward and longest collision-free streak use the same selected window.
 
@@ -91,7 +91,7 @@ foreach ($road in 'city','highway','express') {
 
 The installed SARSA checkpoint was fine-tuned for 24 alternating Highway and Express episodes. In 12 held-out episodes at 300 decisions each, the original completed 10 without collision and the refined model completed 12. Both used the simulator alone with no assist. These are limited simulated tests, not a guarantee. In Insights, compare Original and Refined for each pace. The histories represent the checkpoint at test time, even after future training.
 
-The original local model is backed up in artifacts/pre-refinement. The tested candidate and practice log are in artifacts/refined. Training from the dashboard updates artifacts/checkpoints. The agent still uses the same 864 × 5 table. Assisted playback checks traffic gaps outside that table. Live learning and standard evaluation do not use the guard.
+The original local model is backed up in artifacts/pre-refinement. The tested candidate and practice log are in artifacts/refined. Normal training and playback use the single runtime checkpoint at artifacts/checkpoints. The shared table has four scenario blocks of 864 states each (3,456 × 5); legacy 864 × 5 checkpoints are expanded across the blocks when loaded. Assisted playback checks traffic gaps outside that table. Live learning and standard evaluation do not use the guard.
 
 [See the evaluation protocol and results](docs/refinement.md).
 
@@ -114,7 +114,7 @@ flowchart LR
     Table --> API
 ~~~
 
-The state encoder combines lane, ego speed, front gap, front relative speed, left clearance, right clearance and rear gap. The mixed-radix index has 4 × 3 × 3 × 3 × 2 × 2 × 2 = **864 states**. Left, idle, right, faster and slower give **4,320 action values**.
+The state encoder combines scenario, lane, ego speed, front gap, front relative speed, left clearance, right clearance and rear gap. Each scenario block has 4 × 3 × 3 × 3 × 2 × 2 × 2 = **864 states**. Standard, City, Highway and Express give one **3,456 × 5** table with **17,280 action values**. The mixed trainer updates one block per episode; it does not create per-road checkpoints.
 
 **SARSA** updates the action taken with the next action sampled from the same policy.
 

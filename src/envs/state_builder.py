@@ -227,6 +227,16 @@ _X, _Y, _VX, _VY = 0, 1, 2, 3
 
 # Ego is always row 0; neighbours are rows 1..V-1.
 _EGO = 0
+ROAD_SCENARIOS = ("standard", "city", "highway", "express")
+
+
+def _scenario_index(scenario: str) -> int:
+    try:
+        return ROAD_SCENARIOS.index(scenario)
+    except ValueError:
+        raise ValueError(
+            f"Unknown road scenario {scenario!r}; expected one of {ROAD_SCENARIOS}."
+        ) from None
 
 
 def _digitise(value: float, boundaries: list[float]) -> int:
@@ -306,16 +316,18 @@ def build_discrete_state(
     obs: np.ndarray,
     sarsa_bins: Optional[dict[str, list[float]]] = None,
     lanes_count: int = 4,
+    scenario: str = "standard",
 ) -> int:
     """
     Convert a Kinematics observation into a single integer state index
     suitable for tabular SARSA.
 
-    The categorical features are:
+    The scenario context and categorical features are:
 
     ========  ======  ===================================================
     Feature   #Bins   Description
     ========  ======  ===================================================
+    Scenario    4     Standard, City, Highway or Express
     Lane        4     Ego vehicle's lane (0..lanes_count-1)
     Speed       3     Ego speed bucket (slow / normal / fast)
     Front gap   3     Gap to nearest vehicle ahead (close / medium / far)
@@ -325,7 +337,7 @@ def build_discrete_state(
     Rear gap    2     Gap to nearest vehicle behind (close / safe)
     ========  ======  ===================================================
 
-    Total states (default): 4 × 3 × 3 × 3 × 2 × 2 × 2 = **864**
+    Total states (default): 4 scenarios × 864 driving states = **3,456**
 
     Parameters
     ----------
@@ -336,11 +348,13 @@ def build_discrete_state(
         ``configs/default_env.yaml``.
     lanes_count : int
         Number of highway lanes (used for lane feature size).
+    scenario : str
+        Scenario context stored in the shared Q-table state index.
 
     Returns
     -------
     int
-        A non-negative integer uniquely identifying the discrete state.
+        A non-negative integer identifying the scenario-aware discrete state.
     """
     if sarsa_bins is None:
         sarsa_bins = _load_sarsa_bins()
@@ -438,7 +452,12 @@ def build_discrete_state(
         state_index += val * multiplier
         multiplier *= size
 
-    return state_index
+    states_per_scenario = total_discrete_states(
+        lanes_count=lanes_count,
+        sarsa_bins=sarsa_bins,
+        include_scenarios=False,
+    )
+    return _scenario_index(scenario) * states_per_scenario + state_index
 
 
 def build_discrete_state_with_lane(
@@ -446,6 +465,7 @@ def build_discrete_state_with_lane(
     lane_index: int,
     sarsa_bins: Optional[dict[str, list[float]]] = None,
     lanes_count: int = 4,
+    scenario: str = "standard",
 ) -> int:
     """
     Same as :func:`build_discrete_state` but accepts the *true* ego lane
@@ -527,14 +547,20 @@ def build_discrete_state_with_lane(
         state_index += val * multiplier
         multiplier *= size
 
-    return state_index
+    states_per_scenario = total_discrete_states(
+        lanes_count=lanes_count,
+        sarsa_bins=sarsa_bins,
+        include_scenarios=False,
+    )
+    return _scenario_index(scenario) * states_per_scenario + state_index
 
 
 def total_discrete_states(
     lanes_count: int = 4,
     sarsa_bins: Optional[dict[str, list[float]]] = None,
+    include_scenarios: bool = True,
 ) -> int:
-    """Return the total number of discrete states (for SARSA Q-table sizing)."""
+    """Return the shared-table state count, optionally including road scenarios."""
     if sarsa_bins is None:
         sarsa_bins = _load_sarsa_bins()
 
@@ -543,7 +569,7 @@ def total_discrete_states(
     front_speed_bins = sarsa_bins.get("front_speed_diff_bins", [-0.1, 0.1])
     rear_gap_bins = sarsa_bins.get("rear_gap_bins", [0.3])
 
-    total = (
+    states_per_scenario = (
         lanes_count
         * (len(speed_bins) + 1)
         * (len(front_gap_bins) + 1)
@@ -552,4 +578,4 @@ def total_discrete_states(
         * 2  # right free
         * (len(rear_gap_bins) + 1)
     )
-    return total
+    return states_per_scenario * len(ROAD_SCENARIOS) if include_scenarios else states_per_scenario

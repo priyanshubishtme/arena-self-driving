@@ -20,7 +20,7 @@ import numpy as np
 from src.agents.base import BaseAgent
 from src.data.schemas import Transition
 from src.envs.actions import NUM_ACTIONS
-from src.envs.state_builder import total_discrete_states
+from src.envs.state_builder import ROAD_SCENARIOS, total_discrete_states
 
 logger = logging.getLogger(__name__)
 
@@ -148,13 +148,25 @@ class SARSAAgent(BaseAgent):
             raise FileNotFoundError(f"SARSA table not found: {table_path}")
         
         # allow_pickle=False is the default in modern numpy, but explicit is safer
-        self.q_table = np.load(table_path, allow_pickle=False)
-        
-        # Verify shape
+        loaded_table = np.load(table_path, allow_pickle=False)
         expected_shape = (self.num_states, self.num_actions)
-        if self.q_table.shape != expected_shape:
-            raise ValueError(
-                f"Loaded Q-table shape {self.q_table.shape} does not match "
-                f"expected {expected_shape}."
+        legacy_shape = (
+            total_discrete_states(include_scenarios=False),
+            self.num_actions,
+        )
+        if loaded_table.shape == legacy_shape:
+            loaded_table = np.tile(loaded_table, (len(ROAD_SCENARIOS), 1))
+            logger.info(
+                "Expanded legacy %s checkpoint across %d road contexts.",
+                legacy_shape,
+                len(ROAD_SCENARIOS),
             )
+        elif loaded_table.shape != expected_shape:
+            raise ValueError(
+                f"Loaded Q-table shape {loaded_table.shape} does not match "
+                f"expected {expected_shape} or legacy {legacy_shape}."
+            )
+        if not np.isfinite(loaded_table).all():
+            raise ValueError("Loaded Q-table contains non-finite values.")
+        self.q_table = np.asarray(loaded_table, dtype=np.float32)
         logger.info("SARSAAgent loaded from %s", table_path)

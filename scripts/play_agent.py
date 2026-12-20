@@ -55,14 +55,16 @@ def main() -> None:
     parser.add_argument("--duration", type=int, default=120, help="Episode duration in real-time seconds")
     parser.add_argument("--vehicles-density", type=float, default=1.0)
     parser.add_argument("--target-speed", type=float, default=18.0)
+    parser.add_argument("--road", choices=tuple(PACES), default=None)
     parser.add_argument("--train", action="store_true", help="Train while viewing")
     parser.add_argument("--save", action="store_true", help="Save checkpoint on exit")
     parser.add_argument("--raw", action="store_true", help="Disable the proximity checks during playback")
     args = parser.parse_args()
+    target_speed = PACES[args.road] if args.road else args.target_speed
     settings = {"vehicles_count": args.vehicles_count, "vehicles_density": args.vehicles_density,
-                "duration": args.duration, "target_speed": args.target_speed}
+                "duration": args.duration, "target_speed": target_speed}
 
-    settings.update(route=route_for(args.target_speed), rate=1.0)
+    settings.update(route=args.road or route_for(target_speed), rate=1.0)
     pygame.init()
     view = Cockpit()
     settings["assist"] = not args.raw
@@ -82,6 +84,7 @@ def main() -> None:
     agent.set_eval_mode(not args.train)
 
     env_mgr = EnvManager(render_mode=None, config_overrides={
+        "road": settings["route"],
         "vehicles_count": settings["vehicles_count"], "vehicles_density": settings["vehicles_density"],
         "duration": settings["duration"], "simulation_frequency": 30, "policy_frequency": POLICY_HZ,
         "screen_height": 390,
@@ -102,6 +105,7 @@ def main() -> None:
     def edit_settings():
         nonlocal result, pending
         if setup(view, settings, mode, cycle_road_mode, road_mode_name, live=True, spectator=not args.train):
+            env_mgr.set_road(settings["route"])
             configure_drive(env_mgr, settings)
             view.route = settings["route"]
             view.current = None
@@ -117,6 +121,8 @@ def main() -> None:
             cycle_road_mode(settings)
         else:
             settings["target_speed"] = min(MAX_TARGET_SPEED, max(MIN_TARGET_SPEED, settings["target_speed"] + delta))
+            settings["route"] = route_for(settings["target_speed"])
+        env_mgr.set_road(settings["route"])
         configure_drive(env_mgr, settings)
         view.route = settings["route"]
         result = env_mgr.refresh_observation()

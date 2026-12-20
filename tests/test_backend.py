@@ -2,10 +2,12 @@
 
 from pathlib import Path
 
+import numpy as np
 import pytest
 from pydantic import ValidationError
 
-from backend.main import TrainingRequest, app, training_command
+from backend.main import TrainingRequest, app, policy_snapshot, training_command
+from src.envs.state_builder import ROAD_SCENARIOS, total_discrete_states
 
 
 def test_only_sarsa_model_is_accepted() -> None:
@@ -19,7 +21,20 @@ def test_training_command_is_fixed_argument_vector() -> None:
     assert command[1].endswith("scripts\\train.py") or command[1].endswith("scripts/train.py")
     assert "--episodes" in command and "3" in command
     assert "--seed" in command and "7" in command
+    assert "--road" in command and command[command.index("--road") + 1] == "mixed"
     assert "shell" not in " ".join(command)
+
+
+def test_policy_snapshot_exposes_scenario_sections_from_legacy_checkpoint(tmp_path, monkeypatch):
+    legacy = np.zeros((total_discrete_states(include_scenarios=False), 5), dtype=np.float32)
+    np.save(tmp_path / "sarsa_q_table.npy", legacy)
+    monkeypatch.setattr("backend.main.checkpoints_dir", lambda: tmp_path)
+
+    snapshot = policy_snapshot()
+
+    assert len(snapshot["values"]) == total_discrete_states()
+    assert snapshot["scenarios"] == list(ROAD_SCENARIOS)
+    assert snapshot["states_per_scenario"] == total_discrete_states(include_scenarios=False)
 
 
 def test_expected_routes_are_registered() -> None:

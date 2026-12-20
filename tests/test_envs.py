@@ -41,6 +41,7 @@ from src.envs.actions import (
     validate_action,
 )
 from src.envs.state_builder import (
+    ROAD_SCENARIOS,
     build_raw_state,
     build_discrete_state_with_lane,
     raw_state_dim,
@@ -227,3 +228,19 @@ def test_state_builder_edge_cases() -> None:
     print(f"  [OK] 1-D obs expanded -> raw shape {raw.shape}")
 
     print("  [OK] Edge case tests passed")
+
+
+def test_scenario_context_occupies_distinct_ranges_in_one_table() -> None:
+    observation = np.zeros((6, 6), dtype=np.float32)
+    states_per_scenario = total_discrete_states(include_scenarios=False)
+    standard_state = build_discrete_state_with_lane(
+        observation, lane_index=1, scenario="standard"
+    )
+
+    assert total_discrete_states() == states_per_scenario * len(ROAD_SCENARIOS)
+    for scenario_index, scenario in enumerate(ROAD_SCENARIOS):
+        state = build_discrete_state_with_lane(
+            observation, lane_index=1, scenario=scenario
+        )
+        assert state == standard_state + scenario_index * states_per_scenario
+        assert state // states_per_scenario == scenario_index

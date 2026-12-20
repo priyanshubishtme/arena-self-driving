@@ -18,6 +18,7 @@ from src.envs.actions import (
 )
 from src.envs.highway_factory import create_highway_env, load_default_config
 from src.envs.state_builder import (
+    ROAD_SCENARIOS,
     build_discrete_state,
     build_discrete_state_with_lane,
     build_raw_state,
@@ -40,6 +41,7 @@ __all__ = [
     "load_default_config",
     "build_discrete_state",
     "build_discrete_state_with_lane",
+    "ROAD_SCENARIOS",
     "build_raw_state",
     "build_raw_state_from_env",
     "raw_state_dim",

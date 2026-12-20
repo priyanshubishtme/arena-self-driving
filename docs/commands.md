@@ -26,6 +26,10 @@ python scripts/play_human.py
 
 The orange car is the human-controlled S vehicle. Blue cars are NPC traffic.
 Use Arrow Left/Right for lane changes, Up to accelerate, and Down to slow down.
+The native recorder applies the selected route geometry: Highway is straight,
+while City and Express use curved lanes. Use `--road city`, `--road highway`,
+or `--road express` to choose the starting route; the setup screen can switch
+routes during a drive. Saved transitions include that scenario context.
 When the episode completes, press `S` to save it, `X` to discard it, or `Esc`
 to close without saving. Saving is required: training cannot warm-start from
 an episode that was not saved.
@@ -43,18 +47,31 @@ play.
 Only demonstrations whose metadata is labeled `S` are used. Legacy files from
 older model labels are ignored.
 
-## Train SARSA from scratch (new runtime checkpoint)
+## Train one shared SARSA policy across scenarios
 
 ```powershell
 python scripts/train.py --episodes 50 --seed 1000
 ```
 
-This creates a new zero-initialised Q-table in memory, runs 50 autonomous
-episodes, updates the table after every environment decision, and saves the
-checkpoint every five episodes and again at the end. It replaces the one
-runtime checkpoint at `artifacts/checkpoints/sarsa_q_table.npy` when complete,
-but it does not delete demonstrations, previous run history, or published
-files.
+Mixed is the default. Episodes are assigned to City, Highway, or Express in
+balanced, shuffled groups of three. Each episode's scenario is encoded in the
+state index and recorded in its run history. All episodes update one
+scenario-aware Q-table and save to the same runtime checkpoint:
+`artifacts/checkpoints/sarsa_q_table.npy`.
+
+The state table has four blocks (Standard, City, Highway, Express), each with
+864 states and five actions, for a single 3,456 × 5 matrix. A legacy 864 × 5
+checkpoint is expanded across those blocks when loaded, preserving its learned
+values as the starting point for every scenario. The training UI resumes the
+checkpoint by default. From the CLI, add `--resume` to continue existing
+values; without it, the run intentionally starts with zeros.
+
+Headless scenarios currently share straight HighwayEnv lanes. City, Highway,
+and Express change the target pace and speed-reward range; they do not yet
+simulate the distinct curved native routes, intersections, or pedestrians.
+The same reward function is used, with its speed range adjusted to the selected
+pace. Use `--road city`, `--road highway`, or `--road express` to train one
+scenario only; `--road standard` selects the original HighwayEnv defaults.
 
 For a longer run:
 
@@ -68,8 +85,9 @@ python scripts/train.py --episodes 500 --duration 300 --seed 1000
 python scripts/train.py --episodes 100 --resume --seed 2000
 ```
 
-`--resume` loads the existing `sarsa_q_table.npy` before training. Without it,
-the command starts a fresh table even if a checkpoint already exists.
+`--resume` loads the existing `sarsa_q_table.npy` before mixed training.
+Without it, the command starts a fresh table even if a checkpoint already
+exists.
 
 `--seed` does not mean “make a new model.” It seeds Python, NumPy, and each
 episode (`seed`, `seed + 1`, and so on) so a run can be repeated. A different
@@ -125,8 +143,8 @@ python scripts/train.py --episodes 200 --resume --vehicles-count 25 --vehicles-d
 python scripts/train.py --episodes 200 --resume --lr 0.05 --gamma 0.95 `
   --epsilon-start 0.8 --epsilon-end 0.05 --epsilon-decay 0.995
 
-# Deterministic greedy command-line evaluation; does not learn
-python scripts/train.py --evaluation-only --resume --episodes 10 --duration 300 --seed 3000
+# Deterministic greedy evaluation across a balanced scenario mix; does not learn
+python scripts/train.py --evaluation-only --resume --road mixed --episodes 12 --duration 300 --seed 3000
 
 # Do not explore during a training-style run (normally use evaluation-only)
 python scripts/train.py --episodes 10 --resume --greedy --seed 3000
@@ -138,15 +156,15 @@ also be written on one line.
 ## Evaluate the saved model
 
 ```powershell
-python scripts/evaluate_model.py --episodes 10 --steps 300 --seed 1000
+python scripts/evaluate_model.py --road mixed --episodes 12 --steps 300 --seed 1000
 ```
 
-Evaluation loads the checkpoint, switches the agent to greedy mode, runs the
-requested episodes without updates, and appends average reward, survival steps,
-and collision-free rate to `accuracy.md`.
+Evaluation loads the shared checkpoint, switches the agent to greedy mode,
+runs a balanced scenario mix without learning, reports metrics separately for
+each scenario, and appends the per-scenario results to `accuracy.md`.
 
 It does not improve or overwrite the model. Use the same seed, episode count,
-and step limit when comparing two checkpoints.
+and step limit when comparing policies.
 
 ## Inspect local playback
 
@@ -157,6 +175,11 @@ python scripts/play_agent.py
 # View while continuing to train interactively
 python scripts/play_agent.py --train --save
 ```
+
+Native agent playback uses the same City, Highway, and Express lane geometries
+as human recording. Choose a starting route with `--road city`,
+`--road highway`, or `--road express`, or change it in Settings. The active
+scenario selects the matching range in the one shared Q-table.
 
 In the agent viewer, `+/-` changes target speed, `/` changes road pace, `P` or
 Space pauses, `H` toggles the HUD, and `Q/E` lower or raise epsilon only when

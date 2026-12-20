@@ -8,7 +8,6 @@ function chooseRoad(name){
   road=name
   selectScene(name)
   document.querySelectorAll('[data-scene]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.scene===name))
-  $('trainingRoad').value=road
   $('speed').textContent=({city:12,highway:18,express:24})[name]+' m/s'
   document.querySelectorAll('[data-road]').forEach(b=>{
     b.classList.toggle('selected',b.dataset.road===name)
@@ -17,7 +16,6 @@ function chooseRoad(name){
 }
 document.querySelectorAll('[data-road]').forEach(b=>b.onclick=()=>chooseRoad(b.dataset.road))
 chooseRoad(road)
-$('trainingRoad').onchange=e=>{if(e.target.value!=='standard')chooseRoad(e.target.value)}
 document.querySelectorAll('[data-scene]').forEach(b=>b.onclick=()=>{
   chooseRoad(b.dataset.scene)
   $('drive').scrollIntoView()
@@ -87,7 +85,8 @@ function updateLive(){
     $('progress').max=planned
     $('progress').value=n
   }else $('progress').removeAttribute('value')
-  $('progressText').textContent='Episode '+n+(planned?' of '+planned:'')
+  $('progressText').textContent='Episode '+n+(planned?' of '+planned:'')+
+    (n&&rows[n-1].scenario?' · '+scenarioLabel(rows[n-1].scenario):'')
   $('liveStats').textContent=n?'Last reward  '+rows[n-1].total_reward.toFixed(2)+'   ·   Average reward  '+
     (rows.reduce((a,r)=>a+r.total_reward,0)/n).toFixed(2)+'   ·   '+rows[n-1].steps+' steps':'Waiting for the first episode…'
   const c=$('liveCurve'),w=c.clientWidth
@@ -178,11 +177,13 @@ function chart(){
     g.beginPath();g.moveTo(x(i),12);g.lineTo(x(i),276);g.stroke()
     const tip=$('tip')
     tip.textContent='Episode '+data[i].episode_num+'\n'+name+'   '+format(values[i])
+    if(data[i].scenario)tip.textContent+='\nScenario · '+scenarioLabel(data[i].scenario)
     if(means[i]!==undefined)tip.textContent+='\nRolling mean   '+format(means[i])
     if(i)tip.textContent+='\nPrevious episode   '+format(values[i-1])
     tip.hidden=false
     tip.style.left=Math.max(0,Math.min(w-tip.offsetWidth,x(i)+(x(i)>w/2?-tip.offsetWidth-12:12)))+'px'
-    $('point').textContent=data[i].steps+' steps · '+(data[i].terminated?'Collision':'Time limit')
+    $('point').textContent=(data[i].scenario?scenarioLabel(data[i].scenario)+' · ':'')+
+      data[i].steps+' steps · '+(data[i].terminated?'Collision':'Time limit')
   }
   g.beginPath();g.arc(x(i),y(values[i]),6,0,Math.PI*2);g.fillStyle=color;g.fill()
   g.setLineDash([]);g.strokeStyle=css('--card');g.lineWidth=2;g.stroke()
@@ -217,6 +218,14 @@ function rewardProgress(){
 }
 function render(){
   rewardProgress()
+  const scenarioCounts=rows.reduce((counts,row)=>{
+    if(row.scenario)counts[row.scenario]=(counts[row.scenario]||0)+1
+    return counts
+  },{})
+  $('scenarioBreakdown').textContent=Object.keys(scenarioCounts).length
+    ?'Episode scenarios · '+Object.entries(scenarioCounts)
+      .map(([scenario,count])=>scenarioLabel(scenario)+' '+count).join(' · ')
+    :'Scenario details are unavailable for older run histories.'
   for(const option of $('metric').options){
     option.disabled=rows.length>0 && option.value!=='safe' && rows[0][option.value]==null
   }
@@ -273,7 +282,7 @@ function render(){
 }
 
 $('export').onclick=()=>{
-  const keys=['episode_num','episode_seed','total_reward','steps','terminated','epsilon','avg_td_error','avg_q']
+  const keys=['episode_num','episode_seed','scenario','total_reward','steps','terminated','epsilon','avg_td_error','avg_q']
   const csv=[keys,...rows.map(r=>keys.map(k=>r[k]))].map(r=>r.join(',')).join('\n')
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv'}))
@@ -288,7 +297,7 @@ async function loadRun(){
 async function history(){
   const list=await api('/runs')
   if(current)return
-  $('runs').replaceChildren(...list.map(r=>new Option(r.label||new Date(r.created_at*1000).toLocaleString()+' · '+(r.args?.road||'standard')+' · '+r.artifact_run_id.slice(0,5),r.artifact_run_id)))
+  $('runs').replaceChildren(...list.map(r=>new Option(r.label||new Date(r.created_at*1000).toLocaleString()+' · '+(r.args?.road==='mixed'?'Mixed scenarios':r.args?.road||'standard')+' · '+r.artifact_run_id.slice(0,5),r.artifact_run_id)))
   const training=list.find(run=>!run.artifact_run_id.startsWith('eval-'))
   if(training)$('runs').value=training.artifact_run_id
   await loadRun()
@@ -361,6 +370,7 @@ function requestRender(){
 }
 
 const features=[
+  ['Scenario','Standard','City','Highway','Express'],
   ['Lane','1','2','3','4'],['Speed','Slow','Normal','Fast'],['Front gap','Close','Medium','Far'],
   ['Front relative speed','Slower','Similar','Faster'],['Left lane','Blocked','Clear'],
   ['Right lane','Blocked','Clear'],['Rear gap','Close','Safe']]
@@ -388,8 +398,9 @@ function matrix(){
   $('matrix').replaceChildren()
   for(const id of ids.slice(offset,offset+10)){
     const scores=table.values[id],tr=document.createElement('tr')
+    const scenario=table.scenarios[Math.floor(id/table.states_per_scenario)]
     if(selected===id)tr.className='active'
-    tr.innerHTML='<td><button>#'+String(id).padStart(3,'0')+'</button></td>'+scores.map(v=>'<td class="'+(v===Math.max(...scores)&&scores.some(Boolean)?'best':'')+'" title="'+v+'">'+v.toFixed(3)+'</td>').join('')
+    tr.innerHTML='<td>'+scenarioLabel(scenario)+'</td><td><button>#'+String(id).padStart(4,'0')+'</button></td>'+scores.map(v=>'<td class="'+(v===Math.max(...scores)&&scores.some(Boolean)?'best':'')+'" title="'+v+'">'+v.toFixed(3)+'</td>').join('')
     tr.onclick=()=>{$('state').value=id;inspect();$('policy').scrollIntoView()}
     $('matrix').append(tr)
   }
@@ -398,7 +409,7 @@ $('prev').onclick=()=>{offset-=10;matrix()}
 $('next').onclick=()=>{offset+=10;matrix()}
 $('learned').onchange=()=>{offset=0;matrix()}
 function inspect(){
-  let id=Math.min(863,Math.max(0,Math.trunc(Number($('state').value))))
+  let id=Math.min((table?.values.length||1)-1,Math.max(0,Math.trunc(Number($('state').value))))
   $('state').value=id
   const scores=table?.values[id]
   offset=Math.floor(($('learned').checked?table?.values.slice(0,id).filter(row=>row.some(Boolean)).length||0:id)/10)*10
@@ -418,7 +429,14 @@ function inspect(){
 }
 
 $('state').onchange=inspect
-async function policy(){table=await api('/policy');inspect()}
+function scenarioLabel(scenario){
+  return ({standard:'Standard',city:'City',highway:'Highway',express:'Express'})[scenario]||'Unknown'
+}
+async function policy(){
+  table=await api('/policy')
+  $('state').max=table.values.length-1
+  inspect()
+}
 $('reload').onclick=policy
 async function notes(){
   const selected=$('docs').value

@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
+
 from src.agents.sarsa import SARSAAgent
 from src.data.schemas import Transition
+from src.envs.state_builder import ROAD_SCENARIOS, total_discrete_states
 
 
 def _transition() -> Transition:
@@ -47,3 +50,17 @@ def test_sarsa_checkpoint_round_trip() -> None:
         assert loaded.q_table[10, 1] == agent.q_table[10, 1]
     finally:
         shutil.rmtree(ckpt, ignore_errors=True)
+
+
+def test_legacy_checkpoint_is_migrated_into_the_shared_scenario_table(tmp_path: Path) -> None:
+    legacy_table = np.zeros((total_discrete_states(include_scenarios=False), 5), dtype=np.float32)
+    legacy_table[10, 2] = 3.5
+    np.save(tmp_path / "sarsa_q_table.npy", legacy_table)
+
+    agent = SARSAAgent()
+    agent.load(tmp_path)
+
+    states_per_scenario = total_discrete_states(include_scenarios=False)
+    assert agent.q_table.shape == (total_discrete_states(), agent.num_actions)
+    for scenario_index in range(len(ROAD_SCENARIOS)):
+        assert agent.q_table[scenario_index * states_per_scenario + 10, 2] == 3.5

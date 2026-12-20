@@ -67,15 +67,17 @@ def main() -> None:
     parser.add_argument("--duration", type=int, default=120, help="Episode duration in real-time seconds (default: 120)")
     parser.add_argument("--vehicles-density", type=float, default=1.0, help="Traffic density multiplier (default: 1.0)")
     parser.add_argument("--target-speed", type=float, default=18.0, help="Initial speed in m/s (default: 18.0)")
+    parser.add_argument("--road", choices=tuple(PACES), default=None)
     args = parser.parse_args()
     # One-policy application: demonstrations are always for SARSA.
     args.vehicle = "S"
 
+    target_speed = PACES[args.road] if args.road else args.target_speed
     settings = {"vehicles_count": args.vehicles_count, "vehicles_density": args.vehicles_density,
-                "duration": args.duration, "target_speed": args.target_speed}
+                "duration": args.duration, "target_speed": target_speed}
     default_profile, profiles = load_control_profiles()
 
-    settings.update(manual=True, route=route_for(args.target_speed), rate=1.0)
+    settings.update(manual=True, route=args.road or route_for(target_speed), rate=1.0)
     pygame.init()
     view = Cockpit()
     mode = "Manual drive"
@@ -84,6 +86,7 @@ def main() -> None:
         return
 
     config = {
+        "road": settings["route"],
         "vehicles_count": settings["vehicles_count"], "vehicles_density": settings["vehicles_density"],
         "duration": settings["duration"], "initial_speed": settings["target_speed"],
         "simulation_frequency": 30, "policy_frequency": DECISION_HZ, "screen_height": 390,
@@ -107,6 +110,7 @@ def main() -> None:
     def edit_settings():
         nonlocal result, pending
         if setup(view, settings, mode, cycle_road_mode, road_mode_name, live=True):
+            mgr._env_mgr.set_road(settings["route"])
             configure_drive(mgr._env_mgr, settings)
             view.route = settings["route"]
             view.current = None
@@ -124,6 +128,7 @@ def main() -> None:
 
     def apply_road_mode() -> None:
         nonlocal result, pending
+        mgr._env_mgr.set_road(settings["route"])
         configure_drive(mgr._env_mgr, settings)
         view.route = settings["route"]
         result = mgr._env_mgr.refresh_observation()

@@ -15,13 +15,37 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from src.agents.sarsa import SARSAAgent
 from src.simulation.env_manager import EnvManager
+from src.simulation.roads import PACES
 from src.training.orchestrator import TrainingOrchestrator
 from src.storage import checkpoints_dir, demonstrations_dir, artifacts_dir, ensure_storage_dirs
 
 
+def build_scenario_schedule(road: str, episodes: int, seed: int | None = None) -> list[str]:
+    """Build a balanced per-episode schedule for one shared SARSA checkpoint."""
+    if episodes < 1:
+        raise ValueError("episodes must be positive")
+    if road != "mixed":
+        if road != "standard" and road not in PACES:
+            raise ValueError(f"Unknown training road: {road!r}")
+        return [road] * episodes
+
+    rng = random.Random(seed)
+    schedule: list[str] = []
+    while len(schedule) < episodes:
+        block = list(PACES)
+        rng.shuffle(block)
+        schedule.extend(block)
+    return schedule[:episodes]
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Headless trainer for the tabular SARSA driving policy")
-    parser.add_argument("--road", choices=["city", "highway", "express", "standard"], default="standard")
+    parser.add_argument(
+        "--road",
+        choices=["mixed", "city", "highway", "express", "standard"],
+        default="mixed",
+        help="Scenario per episode; mixed balances City, Highway, and Express in one run.",
+    )
     parser.add_argument("--episodes", "--episode-count", dest="episodes", type=int, default=50)
     parser.add_argument("--warm-start", action="store_true", help="Learn from recorded arrow-key demonstrations first.")
     parser.add_argument("--resume", action="store_true", help="Load the SARSA Q-table before running.")
@@ -64,6 +88,7 @@ def main() -> None:
         raise SystemExit("--policy-frequency cannot exceed --simulation-frequency.")
     if args.seed is not None:
         seed_everything(args.seed)
+    schedule = build_scenario_schedule(args.road, args.episodes, args.seed)
     if args.greedy or args.evaluation_only:
         args.epsilon_start, args.epsilon_end, args.epsilon_decay = 0.0, 0.0, 1.0
 
@@ -85,11 +110,12 @@ def main() -> None:
     meta_path = args.history_dir / f"training_history_{run_id}.meta.json"
     metadata = {"run_id": run_id, "history_path": str(history_path), "created_at": time.time(),
                 "mode": "evaluation" if args.evaluation_only else "training", "algorithm": "tabular_sarsa",
+                "scenario_mode": args.road,
+                "scenarios": list(PACES) if args.road == "mixed" else [args.road],
                 "args": {key: str(value) if isinstance(value, Path) else value for key, value in vars(args).items()}}
     meta_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     env_mgr = EnvManager(render_mode=None, config_overrides={
-        "road": None if args.road == "standard" else args.road,
         "vehicles_count": args.vehicles_count, "vehicles_density": args.vehicles_density,
         "duration": args.duration, "simulation_frequency": args.simulation_frequency,
         "policy_frequency": args.policy_frequency, "collision_reward": args.collision_reward,
@@ -100,15 +126,18 @@ def main() -> None:
     started_at = time.time()
     try:
         with history_path.open("x", encoding="utf-8") as history_file:
-            for episode_number in range(1, args.episodes + 1):
+            for episode_number, scenario in enumerate(schedule, start=1):
+                env_mgr.set_road(scenario)
                 episode_seed = None if args.seed is None else args.seed + episode_number - 1
                 metrics = run_episode(env_mgr=env_mgr, seed=episode_seed, max_steps=args.duration)
                 record = {"run_id": run_id, "episode_num": episode_number, "episode_seed": episode_seed,
+                          "scenario": scenario,
                           "mode": metadata["mode"], "timestamp": time.time(), **metrics}
                 history_file.write(json.dumps(record) + "\n")
                 history_file.flush()
                 if episode_number % args.log_interval == 0:
-                    print(f"SARSA episode {episode_number}/{args.episodes}: reward={metrics['total_reward']:+.2f}, steps={metrics['steps']}")
+                    print(f"SARSA episode {episode_number}/{args.episodes} ({scenario}): "
+                          f"reward={metrics['total_reward']:+.2f}, steps={metrics['steps']}")
                 if not args.evaluation_only and episode_number % args.save_freq == 0:
                     orchestrator.save_checkpoints()
     finally:

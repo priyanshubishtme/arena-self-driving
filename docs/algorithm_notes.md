@@ -70,10 +70,11 @@ the full Kinematics matrix.
 
 ## 4. Discrete state representation
 
-The state builder extracts seven categorical features:
+The state builder extracts seven driving features plus the road-scenario context:
 
 | Feature | Categories | Default source |
 |---|---:|---|
+| Scenario | 4 | Standard, City, Highway, or Express |
 | Ego lane | 4 | True lane index from `EnvManager` |
 | Ego speed | 3 | `speed_bins: [0.33, 0.66]` |
 | Front gap | 3 | `front_gap_bins: [0.2, 0.5]` |
@@ -82,21 +83,24 @@ The state builder extracts seven categorical features:
 | Right lane safety | 2 | Free or blocked |
 | Rear gap | 2 | `rear_gap_bins: [0.3]` |
 
-The total number of states is:
+The driving features produce 864 states per scenario. The scenario is the
+most-significant state digit, so each context occupies a readable contiguous
+range in the same matrix:
 
 ```text
-4 × 3 × 3 × 3 × 2 × 2 × 2 = 864
+4 × 3 × 3 × 3 × 2 × 2 × 2 = 864 states per scenario
+4 scenarios × 864 = 3,456 states
 ```
 
 The Q-table therefore has this shape:
 
 ```text
-(864 states, 5 actions)
+(3,456 states, 5 actions)
 ```
 
-The agent validates this shape when loading a checkpoint. A checkpoint created
-with incompatible state bins, lane count, or action count is rejected instead
-of being used silently.
+All four ranges live in one Q-table and one checkpoint. A legacy `(864, 5)`
+checkpoint is expanded by copying its values into each scenario range; later
+training updates the selected scenario's rows independently.
 
 ### 4.1 Speed category
 
@@ -224,10 +228,10 @@ for each decision interval.
 
 ## 7. Q-table
 
-`SARSAAgent` creates a zero-initialised NumPy table:
+``SARSAAgent` creates a zero-initialised NumPy table:
 
 ```python
-q_table = np.zeros((864, 5), dtype=np.float32)
+q_table = np.zeros((3456, 5), dtype=np.float32)
 ```
 
 Each row represents one discrete driving situation. Each column represents one
@@ -460,8 +464,18 @@ Load:
 agent.load(checkpoint_directory)
 ```
 
-Loading checks that the table shape equals `(864, 5)`. A missing file raises
-`FileNotFoundError`; an incompatible shape raises `ValueError`.
+Loading checks for the current `(3456, 5)` shape. A legacy `(864, 5)` table is
+expanded across Standard, City, Highway, and Express in memory, then saved in
+the new shape by the next training checkpoint. A missing file raises
+`FileNotFoundError`; any other incompatible shape raises `ValueError`.
+
+The default `mixed` training schedule balances City, Highway, and Express
+episodes in shuffled groups. Each episode has one scenario, and its scenario
+name is recorded with the metrics. These headless scenarios share straight
+HighwayEnv lanes; the road choice adjusts pace and the reward speed range, not
+the native route geometry. Human recording and agent playback do apply the
+City/Express curved lane geometry in the native simulator, and encode the
+selected scenario in the same shared Q-table state index.
 
 `--resume` loads the table before the first training episode. Without
 `--resume`, the agent begins with zeros and the newly saved table replaces the

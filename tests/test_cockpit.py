@@ -4,6 +4,7 @@ import pytest
 from fastapi import HTTPException
 
 from backend import main
+from src.envs.state_builder import ROAD_SCENARIOS, total_discrete_states
 from src.simulation.cockpit import mix_pos
 
 
@@ -17,8 +18,9 @@ def test_policy_snapshot(tmp_path, monkeypatch):
     path = tmp_path / "sarsa_q_table.npy"
     np.save(path, np.zeros((864, 5)))
     snapshot = main.policy_snapshot()
-    assert len(snapshot["values"]) == 864
+    assert len(snapshot["values"]) == total_discrete_states()
     assert snapshot["actions"] == ["Left", "Idle", "Right", "Faster", "Slower"]
+    assert snapshot["scenarios"] == list(ROAD_SCENARIOS)
     np.save(path, np.zeros((1, 5)))
     with pytest.raises(HTTPException) as error:
         main.policy_snapshot()

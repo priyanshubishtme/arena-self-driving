@@ -66,6 +66,9 @@ python scripts/play_human.py
 ```
 
 The orange car is the human-controlled vehicle. Blue cars are NPC traffic.
+Human demonstrations use the native route geometry: Highway is straight, and
+City and Express use curved HighwayEnv lanes. The route context is encoded in
+each recorded discrete state and can be used by mixed-scenario training.
 
 During the episode:
 
@@ -103,6 +106,19 @@ This starts with a zero-initialised Q-table. It does not delete demonstration
 files or previous history, but it replaces the runtime checkpoint when the new
 training run saves.
 
+The default road mode is `mixed`: each episode uses City, Highway, or Express
+in balanced, shuffled groups. Every episode updates the same checkpoint. The
+scenario is encoded into the discrete state, so one 3,456 × 5 Q-table contains
+four scenario ranges (Standard, City, Highway, Express) rather than separate
+per-road tables. Run history records the scenario used by each episode.
+
+The headless City, Highway, and Express modes currently use straight
+HighwayEnv lanes with different target paces and speed-reward ranges. They do
+not yet use the distinct curved routes shown by the native viewer.
+
+Use `--road city`, `--road highway`, or `--road express` to train only one
+scenario, or `--road standard` for the original HighwayEnv defaults.
+
 ### Continue training
 
 ```powershell
@@ -126,6 +142,7 @@ the autonomous episodes. It does not permanently copy the human policy.
 | Option | Meaning |
 |---|---|
 | `--episodes` | Number of episodes to run |
+| `--road` | `mixed` (default), one pace scenario, or `standard` |
 | `--resume` | Load the existing Q-table |
 | `--warm-start` | Use saved human demonstrations first |
 | `--seed` | Make random experience repeatable |
@@ -170,6 +187,10 @@ The project has one model: a tabular SARSA Q-table.
 ```text
 artifacts/checkpoints/sarsa_q_table.npy
 ```
+
+The table shape is `(3456, 5)`. Older `(864, 5)` checkpoints are expanded
+across the four scenario ranges when loaded, preserving their learned values
+as the initial policy for each context.
 
 Without `--resume`, the old Q-table is not loaded. The new run starts from
 zero-valued Q-values. Once the new run saves, the runtime checkpoint is
