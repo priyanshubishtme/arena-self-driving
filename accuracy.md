@@ -6,7 +6,7 @@ tracked with repeatable greedy evaluations:
 
 - **Average reward:** mean episode return.
 - **Average survival steps:** mean decisions before termination or truncation.
-- **Collision-free rate:** episodes that finish without a collision termination.
+- **Collision-free rate:** episodes that finish without a collision termination
 
 Run this after training and before publishing a new baseline:
 
