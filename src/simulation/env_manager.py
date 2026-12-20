@@ -132,10 +132,22 @@ class EnvManager:
             reset_kwargs["seed"] = seed
 
         obs, info = self._env.reset(**reset_kwargs)
-        self._last_obs = np.asarray(obs, dtype=np.float32)
-        self._last_info = info
         self._step_count = 0
         self._total_reward = 0.0
+        if (self._config_overrides or {}).get("road"):
+            from src.simulation.roads import PACES, set_pace
+            set_pace(self._env.unwrapped, PACES[self._config_overrides["road"]], reset=True)
+            return self.refresh_observation()
+        return self._initial_result(obs, info)
+
+    def refresh_observation(self) -> StepResult:
+        """Resample after the viewer sets starting speed and traffic positions."""
+        env = self._env.unwrapped
+        return self._initial_result(env.observation_type.observe(), {"speed": float(env.vehicle.speed)})
+
+    def _initial_result(self, obs, info) -> StepResult:
+        self._last_obs = np.asarray(obs, dtype=np.float32)
+        self._last_info = info
 
         lane_index = self._extract_lane_index(info)
         speed = self._extract_speed(info)
@@ -154,7 +166,6 @@ class EnvManager:
             lane_index=lane_index,
             speed=speed,
         )
-        logger.info("Environment reset (seed=%s).", seed)
         return result
 
     def step(self, action: int) -> StepResult:

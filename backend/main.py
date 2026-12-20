@@ -41,12 +41,18 @@ DOCUMENTS = {
 }
 
 
+from src.simulation.roads import PACES
+
+Road = Literal["city", "highway", "express"]
+
+
 class TrainingRequest(BaseModel):
     """Only validated values from this model are passed to the trainer."""
 
     model_config = ConfigDict(extra="forbid")
 
     agent_type: Literal["S"] = "S"
+    road: Road | Literal["standard"] = "standard"
     episodes: int = Field(default=50, ge=1, le=10_000)
     learning_rate: float = Field(default=0.1, gt=0.0, le=1.0)
     gamma: float = Field(default=0.99, ge=0.0, le=1.0)
@@ -147,7 +153,7 @@ class NativeSessionRegistry:
         self._processes: dict[str, subprocess.Popen[bytes]] = {}
         self._lock = threading.Lock()
 
-    def start(self, mode: Literal["human", "agent"]) -> dict[str, object]:
+    def start(self, mode: Literal["human", "agent"], road: Road = "highway") -> dict[str, object]:
         if os.environ.get("RENDER") == "true" and mode == "human":
             raise HTTPException(
                 status_code=501,
@@ -181,7 +187,7 @@ class NativeSessionRegistry:
             script_name = "play_human.py" if mode == "human" else "play_agent.py"
             try:
                 process = subprocess.Popen(
-                    [sys.executable, str(PROJECT_ROOT / "scripts" / script_name)],
+                    [sys.executable, str(PROJECT_ROOT / "scripts" / script_name), "--target-speed", str(PACES[road])],
                     cwd=PROJECT_ROOT,
                     shell=False,
                 )
@@ -203,7 +209,7 @@ def training_command(request: TrainingRequest, history_dir: Path) -> list[str]:
     command = [
         sys.executable,
         str(PROJECT_ROOT / "scripts" / "train.py"),
-        "--episodes", str(request.episodes),
+        "--episodes", str(request.episodes), "--road", request.road,
         "--lr", str(request.learning_rate),
         "--gamma", str(request.gamma),
         "--epsilon-start", str(request.epsilon_start),
@@ -271,15 +277,15 @@ def start_training(request: TrainingRequest) -> dict[str, object]:
 
 
 @app.post("/sessions/human/start", status_code=201)
-def start_human_session() -> dict[str, object]:
+def start_human_session(road: Road = "highway") -> dict[str, object]:
     """Open the existing native PyGame demonstration recorder."""
-    return native_sessions.start("human")
+    return native_sessions.start("human", road)
 
 
 @app.post("/sessions/agent/start", status_code=201)
-def start_agent_session() -> dict[str, object]:
+def start_agent_session(road: Road = "highway") -> dict[str, object]:
     """Open the existing native PyGame SARSA playback window."""
-    return native_sessions.start("agent")
+    return native_sessions.start("agent", road)
 
 
 @app.get("/demonstrations/summary")
@@ -304,6 +310,26 @@ def stop_training(run_id: str) -> dict[str, object]:
     return job_payload(job)
 
 
+@app.get("/policy")
+def policy_snapshot() -> dict[str, object]:
+    """Expose a read-only snapshot of the local SARSA checkpoint."""
+    import numpy as np
+
+    try:
+        table = np.load(checkpoints_dir() / "sarsa_q_table.npy", allow_pickle=False)
+        if table.shape != (864, 5) or not np.isfinite(table).all():
+            raise ValueError("Invalid table")
+    except (OSError, ValueError, EOFError) as exc:
+        raise HTTPException(status_code=503, detail="Checkpoint unavailable. Try again after training.") from exc
+    return {"values": table.tolist(), "actions": ["Left", "Idle", "Right", "Faster", "Slower"]}
+
+
+@app.get("/training/active")
+def active_training() -> dict[str, object] | None:
+    job = registry.active_job()
+    return job_payload(job) if job else None
+
+
 @app.get("/runs")
 def list_runs() -> list[dict[str, object]]:
     runs: list[dict[str, object]] = []
@@ -312,7 +338,7 @@ def list_runs() -> list[dict[str, object]]:
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
             if isinstance(metadata, dict):
                 metadata["artifact_run_id"] = metadata_path.parent.name
-                metadata["history_path"] = str(metadata_path.with_name(metadata_path.name.replace(".meta.json", ".jsonl")).relative_to(PROJECT_ROOT))
+                metadata["history_path"] = str(metadata_path.with_name(metadata_path.name.replace(".meta.json", ".jsonl")).relative_to(ARTIFACTS_DIR.parent))
                 runs.append(metadata)
         except (OSError, json.JSONDecodeError, ValueError):
             continue

@@ -21,6 +21,7 @@ from src.storage import checkpoints_dir, demonstrations_dir, artifacts_dir, ensu
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Headless trainer for the tabular SARSA driving policy")
+    parser.add_argument("--road", choices=["city", "highway", "express", "standard"], default="standard")
     parser.add_argument("--episodes", "--episode-count", dest="episodes", type=int, default=50)
     parser.add_argument("--warm-start", action="store_true", help="Learn from recorded arrow-key demonstrations first.")
     parser.add_argument("--resume", action="store_true", help="Load the SARSA Q-table before running.")
@@ -88,6 +89,7 @@ def main() -> None:
     meta_path.write_text(json.dumps(metadata, indent=2), encoding="utf-8")
 
     env_mgr = EnvManager(render_mode=None, config_overrides={
+        "road": None if args.road == "standard" else args.road,
         "vehicles_count": args.vehicles_count, "vehicles_density": args.vehicles_density,
         "duration": args.duration, "simulation_frequency": args.simulation_frequency,
         "policy_frequency": args.policy_frequency, "collision_reward": args.collision_reward,
