@@ -1,140 +1,103 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Arena SARSA Control</title>
-  <link rel="stylesheet" href="/static/styles.css">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<script>const theme=new URLSearchParams(location.search).get('theme');document.documentElement.dataset.theme=['light','dark'].includes(theme)?theme:localStorage.arenaTheme||'dark'</script>
+<title>Arena — Self-driving lab</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 42 32'%3E%3Cpath fill='%23155cdb' d='M0 30 17 2h9L9 30zm14 0L28 7l14 23h-9l-5-9-5 9z'/%3E%3C/svg%3E">
+<link rel="stylesheet"  href="/static/styles.css">
+<script type="module" src="/static/app.js"></script>
 </head>
 <body>
-  <main>
-    <header class="masthead">
-      <div class="masthead-copy">
-        <p class="eyebrow">LOCAL REINFORCEMENT LEARNING LAB</p>
-        <h1>Arena <span>S</span>ARSA</h1>
-        <p class="lede">A practical workbench for collecting driving demonstrations, training a transparent policy, and reviewing its progress.</p>
-      </div>
-      <div class="masthead-note"><span class="signal"></span><span>Local session</span><small>127.0.0.1</small></div>
-      <nav aria-label="Page sections"><a href="#drive">01&nbsp; Drive</a><a href="#train">02&nbsp; Train</a><a href="#analytics">03&nbsp; Analytics</a><a href="#plan">04&nbsp; Plan</a><a href="#docs">05&nbsp; Notes</a></nav>
-    </header>
+<header><div class="wrap">
+<a class="logo" href="#drive"><svg width="42" height="32" viewBox="0 0 42 32" fill="currentColor"><path d="M0 30 17 2h9L9 30zm14 0L28 7l14 23h-9l-5-9-5 9z"/></svg>ARENA</a>
+<nav><a href="#drive">Drive</a><a href="#train">Training</a><a href="#insights">Insights</a><a href="#policy">Q-table</a><a href="#guide">Guide</a></nav>
+<div class="row"><span class="status" id="online">Connecting</span><button id="theme" aria-label="Toggle dark mode">☾</button></div>
+</div></header>
+<main class="wrap">
+<section id="drive">
+<div class="hero">
 
-    <section class="panel" id="drive">
-      <div class="section-kicker">01 / Input and playback</div>
-      <h2>Drive and play</h2>
-      <p class="muted">Locally, these actions open native PyGame windows. On Render, SARSA playback runs as headless evaluation and is saved as a run; human keyboard recording remains local-only.</p>
-      <div class="action-grid">
-        <article><h3>Human demonstration</h3><p>Drive with arrow keys. Saved episodes become warm-start data for SARSA.</p><button class="secondary" data-session="human">Open human drive</button></article>
-        <article><h3>SARSA playback</h3><p>Locally, watch PyGame playback. On Render, run a headless evaluation with reward and survival results.</p><button class="secondary" data-session="agent">Open agent play</button></article>
-      </div>
-      <p id="session-status" class="status" aria-live="polite">No native window launched from this page.</p><p id="demo-summary" class="muted">Loading demonstration summary…</p>
-    </section>
+<div class="intro">
+<div class="eyebrow"><i></i> AUTONOMOUS DRIVING LAB</div>
+<h1>Take the wheel.<br><em>Or let AI drive.</em></h1>
 
-    <section class="panel controls" id="train">
-      <div class="section-kicker">02 / Experiment setup</div>
-      <div class="section-heading"><div><h2>New SARSA training run</h2><p class="muted">Tune a bounded experiment, then compare its recorded results below.</p></div><p id="status" class="status" aria-live="polite">Ready</p></div>
-      <form id="training-form">
-        <label>Model<select name="agent_type"><option value="S">S — SARSA</option></select></label>
-        <label>Episodes<input name="episodes" type="number" min="1" max="10000" value="50"></label>
-        <label>Learning rate<input name="learning_rate" type="number" min="0.001" max="1" step="0.001" value="0.1"></label>
-        <label>Gamma<input name="gamma" type="number" min="0" max="1" step="0.01" value="0.99"></label>
-        <label>Epsilon start<input name="epsilon_start" type="number" min="0" max="1" step="0.01" value="1"></label>
-        <label>Epsilon end<input name="epsilon_end" type="number" min="0" max="1" step="0.01" value="0.05"></label>
-        <label>Epsilon decay<input name="epsilon_decay" type="number" min="0.001" max="1" step="0.001" value="0.995"></label>
-        <label>Traffic vehicles<input name="vehicles_count" type="number" min="1" max="50" value="15"></label>
-        <label>Episode duration<input name="duration" type="number" min="1" max="5000" value="300"></label>
-        <label>Seed (optional)<input name="seed" type="number" min="0" max="2147483647"></label>
-        <label class="check"><input name="resume" type="checkbox" checked> Continue from the saved SARSA checkpoint</label>
-        <label class="check"><input name="warm_start" type="checkbox"> Warm-start from saved demonstrations</label>
-        <div class="form-actions"><button id="start" type="submit">Start training</button><button id="stop" class="danger" type="button" disabled>Stop run</button></div>
-      </form>
-    </section>
+<p class="lead">Choose a route. Drive it yourself or watch the SARSA agent navigate traffic.</p>
+<div id="paces" class="row" aria-label="Road pace">
+<button data-road="city">City</button><button data-road="highway">Highway</button><button data-road="express">Express</button><small id="speed"></small></div>
+<div class="row"><button class="primary" id="human"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" fill="none"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M2 10h8m4 0h8M12 14v8"/></svg> Drive now</button>
+<button id="agent"><span>▶</span> Watch agent</button></div>
+<small>Press Enter in Pygame to begin</small>
+</div>
+<a class="explore" href="#routes">Explore routes ↓</a>
+</div>
+<div id="routes" class="routes">
+<div class="heading"><h2>Three roads to drive</h2><span>From the simulator</span></div>
+<div class="scenes">
+<button data-scene="city"><img src="/static/city.jpg" alt="Curve between downtown storefronts"><strong>City</strong><span>Winding boulevard · 12 m/s</span></button>
+<button data-scene="highway"><img src="/static/highway.jpg" alt="Straight tree-lined highway at sunset"><strong>Highway</strong><span>Long straights · 18 m/s</span></button>
+<button data-scene="express"><img src="/static/express.jpg" alt="Elevated bridge at night"><strong>Express</strong><span>Sweeping bends · 24 m/s</span></button>
+</div>
+</div>
+<div class="brief"><div><h2>Driving controls</h2><p>Press Enter in Pygame to start. Press Tab in either mode for route, traffic and playback settings. In Watch agent, you can change the car’s appearance while SARSA controls speed and steering. Press Esc to exit. The controls below are for manual driving. Mint radar markers show faster cars approaching from behind.</p>
+<dl class="keys">
+<div><dt><kbd>←</kbd> <kbd>→</kbd></dt><dd>Change lane · A / D</dd></div>
+<div><dt><kbd>↑</kbd> <kbd>↓</kbd></dt><dd>Speed up or slow down</dd></div>
+<div><dt><kbd>M</kbd> <kbd>N</kbd></dt><dd>Switch route or sky</dd></div>
+<div><dt><kbd>P</kbd> <kbd>R</kbd></dt><dd>Pause or toggle radar</dd></div>
+</dl></div>
+<div class="routepreview">
+<canvas id="road" width="900" height="540" aria-label="Interactive 3D route illustration"></canvas>
+<div class="hudbar"><span id="roadTitle">Highway</span><small>Route preview</small></div>
+<div class="preview"><button id="left" aria-label="Move left">←</button><button id="right" aria-label="Move right">→</button><button id="motion" aria-label="Pause preview">Ⅱ</button></div>
+</div></div>
+</section>
+<section id="train">
 
-    <section class="panel" id="analytics">
-      <div class="section-kicker">03 / Evidence</div>
-      <div class="section-heading"><div><h2>Training analytics</h2><p id="metrics" class="muted">Start a run or choose saved evidence below.</p></div><span class="legend"><i></i> SARSA (S)</span></div>
-      <div class="chart-grid">
-        <article><h3>Total reward</h3><canvas data-field="total_reward" data-label="reward" width="500" height="220"></canvas></article>
-        <article><h3>Survival steps</h3><canvas data-field="steps" data-label="steps" width="500" height="220"></canvas></article>
-        <article><h3>Exploration epsilon</h3><canvas data-field="epsilon" data-label="epsilon" width="500" height="220"></canvas></article>
-        <article><h3>Average TD error</h3><canvas data-field="avg_td_error" data-label="TD error" width="500" height="220"></canvas></article>
-      </div>
-      <h3>Saved runs</h3><p class="muted">Each browser-started run has its own history and metadata under <code>artifacts/runs/&lt;run-id&gt;/</code>. Earlier history in <code>artifacts/</code> remains available too.</p><div id="runs">Loading saved runs…</div>
-    </section>
+<h2>Train the agent</h2>
+<form class="panel" id="config">
+<div class="row"><label>Training pace <select id="trainingRoad" name="road"><option value="city">City · 12 m/s</option><option value="highway">Highway · 18 m/s</option><option value="express">Express · 24 m/s</option><option value="standard">HighwayEnv default</option></select></label><small>Training uses straight lanes at the selected pace.</small></div>
+<div id="fields" class="grid"></div>
+<div class="row options"><label><input type="checkbox" name="resume" checked> Resume checkpoint</label><label><input type="checkbox" name="warm_start"> Learn from demos</label><small id="demos"></small></div>
+<div class="row"><button class="primary" id="start">Start training →</button><button type="button" id="stop" disabled>Stop run</button><span id="job" role="status"></span><a href="#insights">View live insights →</a></div>
+<p>Training writes to the local checkpoint. The bundled policy stays in published/checkpoints.</p>
+</form>
+<article class="live" id="live" hidden><div class="heading"><h3>Training progress</h3><span id="progressText"></span></div><progress id="progress"></progress><div id="liveStats"></div><canvas id="liveCurve" height="144" aria-label="Live reward history"></canvas></article>
+</section>
+<section id="insights">
+<div class="heading"><h2>Run insights</h2><select id="runs" aria-label="Run history"></select></div>
+<div id="journey" hidden>
+<div><strong>Reward over the run</strong><small id="spanInfo"></small></div>
+<div class="comparison"><span id="firstReward"></span><span aria-hidden="true">→</span><span id="lastReward"></span><b id="rewardGain"></b></div>
+</div>
+<p class="caption">Choose a measure to chart it. Each change compares the last half of the selected episodes with the first half.</p>
+<div id="averages"></div>
+<article class="panel plot"><div class="heading"><h3 id="plotTitle">Episode reward</h3>
+<div class="row"><select id="metric" aria-label="Metric"><option value="total_reward">Reward</option><option value="steps">Survival steps</option><option value="safe">Collision-free</option><option value="epsilon">Epsilon</option><option value="avg_td_error">TD error</option><option value="avg_q">Mean Q</option></select>
+<button id="smooth" aria-pressed="true">10-episode mean</button><select id="period" aria-label="Episode window"><option value="0">All episodes</option><option value="10">Last 10</option><option value="25">Last 25</option><option value="50">Last 50</option></select>
+<button id="export">↓ CSV</button></div></div>
+<div id="chartLegend"><span id="average"></span><span id="change"></span><span id="curveKey"></span></div>
+<div class="graph"><canvas id="history" height="255" tabindex="0" aria-label="Episode trend. Use arrow keys to inspect."></canvas><output hidden id="tip"></output></div>
+<div class="heading"><small id="point"></small><small id="count"></small><a href="#train" id="trainLink">Configure training ↗</a></div></article>
+<article class="report" id="report"><h3>Run breakdown</h3><dl id="takeaway"></dl>
+<p>Survival is measured in decisions. The collision-free rate counts episodes that reached the time limit. A change of one percentage point is shown as 1 pp.</p></article>
+</section>
+<section id="policy">
 
-    <section class="panel" id="plan">
-      <div class="section-kicker">04 / Improvement plan</div>
-      <div class="section-heading"><div><h2>Seven-day training plan</h2><p class="muted">A complete path from baseline measurement to stress testing and publishing.</p></div><span class="status">Reliability target, not guaranteed accuracy</span></div>
-      <p class="muted">A 100% score cannot be guaranteed in random traffic. A model can score perfectly on a small fixed test and still fail on unseen layouts. Compare collision-free rate, survival, reward, and stability across new seeds.</p>
-      <div class="plan-grid">
-        <article class="plan-day">
-          <div class="plan-day-head"><span>DAY 1</span><strong>Establish a baseline</strong></div>
-          <p>Back up the current checkpoint, continue the existing model for a controlled run, and record its starting performance.</p>
-          <pre><code>Copy-Item artifacts\checkpoints\sarsa_q_table.npy `
-  artifacts\checkpoints\sarsa_q_table.day1.backup.npy
-python scripts/train.py --episodes 100 --resume --seed 1000
-python scripts/evaluate_model.py --episodes 20 --steps 300 --seed 1000</code></pre>
-          <p class="muted">Record average reward, survival steps, and collision-free rate in <code>accuracy.md</code>.</p>
-        </article>
-        <article class="plan-day">
-          <div class="plan-day-head"><span>DAY 2</span><strong>Collect better demonstrations</strong></div>
-          <p>Drive 20–50 careful human episodes. Save smooth, collision-free episodes and discard poor demonstrations.</p>
-          <pre><code>python scripts/play_human.py
-python scripts/train.py --episodes 200 --resume --warm-start --seed 2000</code></pre>
-          <p class="muted">Demonstrations are saved as JSONL in <code>data/human_demonstrations/</code>. Warm-start gives the table a human-guided starting bias.</p>
-        </article>
-        <article class="plan-day">
-          <div class="plan-day-head"><span>DAY 3</span><strong>Increase state coverage</strong></div>
-          <p>Expose the policy to different lane, speed, gap, and rear-traffic states without changing the state representation.</p>
-          <pre><code>python scripts/train.py --episodes 300 --resume --vehicles-count 20 `
-  --vehicles-density 1.2 --duration 400 --seed 3000</code></pre>
-          <p class="muted">Use different seeds, traffic counts, densities, and longer episodes so the table sees more situations.</p>
-        </article>
-        <article class="plan-day">
-          <div class="plan-day-head"><span>DAY 4</span><strong>Compare SARSA settings</strong></div>
-          <p>Compare learning rates around <code>0.05–0.10</code>, gamma around <code>0.95–0.99</code>, and exploration ending around <code>0.02–0.05</code>.</p>
-          <pre><code>$env:ARENA_STORAGE_DIR = "D:\arena-experiment-day4"
-python scripts/train.py --episodes 300 --seed 4000
-python scripts/evaluate_model.py --episodes 20 --steps 300 --seed 4000
-Remove-Item Env:ARENA_STORAGE_DIR</code></pre>
-          <p class="muted">Keep the configuration with the best consistent collision-free rate and survival, not just the highest single reward.</p>
-        </article>
-        <article class="plan-day">
-          <div class="plan-day-head"><span>DAY 5</span><strong>Reduce risky behavior</strong></div>
-          <p>Use moderate target speeds, retain the lane-change penalty, and keep the collision penalty strong.</p>
-          <pre><code>python scripts/train.py --episodes 300 --resume --duration 400 --seed 5000
-python scripts/evaluate_model.py --episodes 30 --steps 400 --seed 5000</code></pre>
-          <p class="muted">Do not select a model only because it drives faster. Stable survival matters more than raw speed.</p>
-        </article>
-        <article class="plan-day">
-          <div class="plan-day-head"><span>DAY 6</span><strong>Stress test unseen conditions</strong></div>
-          <p>Test conditions that were not used for the main training run:</p>
-          <ul><li>Different random seeds</li><li>More vehicles and higher density</li><li>Different starting lanes</li><li>Longer episodes</li><li>Different target speeds</li></ul>
-          <p class="muted">Reject models that perform well only on familiar seeds or light traffic.</p>
-        </article>
-        <article class="plan-day">
-          <div class="plan-day-head"><span>DAY 7</span><strong>Evaluate and publish</strong></div>
-          <p>Run a larger greedy evaluation, compare it with Day 1, and publish only a checkpoint that improves consistently.</p>
-          <pre><code>python scripts/evaluate_model.py --episodes 100 --steps 300 --seed 7000
-python scripts/publish_model.py
-git add published accuracy.md
-git commit -m "Publish improved SARSA baseline"
-git push</code></pre>
-          <p class="muted">Publishing is explicit. Review the evaluation before sharing the checkpoint.</p>
-        </article>
-      </div>
-      <div class="plan-success">
-        <h3>Practical success criteria</h3>
-        <ul><li>Collision-free rate close to 100% across unseen seeds</li><li>Longer average survival</li><li>No major collapse in denser traffic</li><li>Stable real-time playback</li><li>Higher comparable reward than the baseline</li></ul>
-        <p class="muted">Keep episode count, seed, duration, and environment settings recorded when comparing results.</p>
-      </div>
-    </section>
-
-    <section class="panel" id="docs">
-      <div class="section-kicker">05 / Reference</div>
-      <h2>Project documentation</h2><p class="muted">Architecture, SARSA, workflow, security, and backend notes are available here.</p>
-      <div class="docs-layout"><div id="doc-list" role="tablist"></div><article id="doc-content" class="documentation">Loading documentation…</article></div>
-    </section>
-  </main>
-  <script src="/static/app.js"></script>
-</body>
-</html>
+<div class="heading"><h2>Inside the Q-table</h2><button id="reload">Reload checkpoint</button></div>
+<p>Choose a road situation to see how the checkpoint scores each action. Higher values indicate a larger expected discounted return.</p>
+<div class="split">
+<div class="panel"><div class="heading"><h3>Road state</h3><label>State ID <input type="number" min="0" max="863" id="state" value="39"></label></div>
+<div class="grid" id="features"></div></div>
+<div class="panel"><h3>Action values</h3><div id="values"></div><div id="decision"></div></div></div>
+<article class="panel matrix"><div class="heading"><h3>Policy matrix</h3><div class="row"><label><input id="learned" type="checkbox"> Nonzero rows</label><button id="prev">←</button><small id="pages"></small><button id="next">→</button></div></div><div class="tablewrap"><table><thead><tr><th>State</th><th>Left</th><th>Idle</th><th>Right</th><th>Faster</th><th>Slower</th></tr></thead><tbody id="matrix"></tbody></table></div><small>Choose a row to decode it above. Highlighted cells show the highest value in each state.</small></article>
+</section>
+<section id="guide">
+<div class="heading"><h2>Project documentation</h2><select id="docs" aria-label="Project document"></select></div>
+<p class="version">Original repository documentation · For this Desktop edition use Arena.cmd on port 8765 and Tab for driving settings.</p>
+<div class="reader"><aside id="chapters" aria-label="Document contents"></aside><article id="notes"></article></div>
+</section>
+<footer><span>Arena Self-Driving</span><button id="top">Back to top ↑</button></footer>
+</main>
+<div id="notice" role="status" hidden></div>
+</body></html>
