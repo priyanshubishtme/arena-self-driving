@@ -1,0 +1,6 @@
+{"episode_num": 1, "episode_seed": 8100, "mode": "evaluation", "steps": 300, "total_reward": 256.08115623793935, "terminated": false, "truncated": true, "run_id": "eval-steady-highway"}
+{"episode_num": 2, "episode_seed": 8101, "mode": "evaluation", "steps": 300, "total_reward": 251.34013171962263, "terminated": false, "truncated": true, "run_id": "eval-steady-highway"}
+{"episode_num": 3, "episode_seed": 8102, "mode": "evaluation", "steps": 300, "total_reward": 251.1315934429929, "terminated": false, "truncated": true, "run_id": "eval-steady-highway"}
+{"episode_num": 4, "episode_seed": 8103, "mode": "evaluation", "steps": 300, "total_reward": 252.53951293710787, "terminated": false, "truncated": true, "run_id": "eval-steady-highway"}
+{"episode_num": 5, "episode_seed": 8104, "mode": "evaluation", "steps": 300, "total_reward": 251.982880810092, "terminated": false, "truncated": true, "run_id": "eval-steady-highway"}
+{"episode_num": 6, "episode_seed": 8105, "mode": "evaluation", "steps": 300, "total_reward": 248.93678728737567, "terminated": false, "truncated": true, "run_id": "eval-steady-highway"}

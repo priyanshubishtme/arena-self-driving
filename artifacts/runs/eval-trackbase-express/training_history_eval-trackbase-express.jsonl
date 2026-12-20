@@ -1,0 +1,6 @@
+{"episode_num": 1, "episode_seed": 8100, "mode": "evaluation", "steps": 88, "total_reward": 80.16000000000011, "terminated": true, "truncated": false, "run_id": "eval-trackbase-express"}
+{"episode_num": 2, "episode_seed": 8101, "mode": "evaluation", "steps": 300, "total_reward": 245.63936360594622, "terminated": false, "truncated": true, "run_id": "eval-trackbase-express"}
+{"episode_num": 3, "episode_seed": 8102, "mode": "evaluation", "steps": 300, "total_reward": 245.93352444965902, "terminated": false, "truncated": true, "run_id": "eval-trackbase-express"}
+{"episode_num": 4, "episode_seed": 8103, "mode": "evaluation", "steps": 300, "total_reward": 257.94875576036907, "terminated": false, "truncated": true, "run_id": "eval-trackbase-express"}
+{"episode_num": 5, "episode_seed": 8104, "mode": "evaluation", "steps": 300, "total_reward": 241.95513406576273, "terminated": false, "truncated": true, "run_id": "eval-trackbase-express"}
+{"episode_num": 6, "episode_seed": 8105, "mode": "evaluation", "steps": 300, "total_reward": 240.34305298719232, "terminated": false, "truncated": true, "run_id": "eval-trackbase-express"}
