@@ -2,6 +2,10 @@
 
 An interactive highway navigation lab for the BCA AI & DS machine learning PBL at Graphic Era Hill University, Haldwani. Presented by Priyanshu Bisht, Saurav Singh Mehta and Aman Singh under the supervision of Ms. Vaishali Gupta.
 
+**Where to start**
+
+Compare DQN and SARSA using the same demonstration set. Record the seed, number of episodes and evaluation settings before comparing results. This simulator is for study only.
+
 **Research question** — Can a car learn highway decisions through trial and error while keeping every action value visible to students?
 
 ## Run the installed Windows copy
@@ -153,3 +157,7 @@ Native duration is in seconds. Trainer duration counts decisions. Live training 
 | artifacts/runs/ | Browser training histories and metadata |
 
 Keep the API on localhost. Its controls launch local processes. This project is an educational simulation and provides no evidence of real-world driving safety.
+
+## Code reuse
+
+The [MIT license](LICENSE) applies to original source code contributed by Priyanshu Bisht and participating collaborators who authorized this license. This grant excludes third-party code, artwork, media, fonts, model weights, datasets, personal documents and branding. Existing notices and attribution requirements remain in effect.
