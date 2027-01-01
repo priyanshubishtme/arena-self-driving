@@ -2,6 +2,14 @@
 
 An interactive highway navigation lab for the BCA AI & DS machine learning PBL at Graphic Era Hill University, Haldwani. Presented by Priyanshu Bisht, Saurav Singh Mehta and Aman Singh under the supervision of Ms. Vaishali Gupta.
 
+**Quick view**
+
+[Open the browser illustration](https://arena-self-driving.onrender.com/). The native window runs the simulator; the browser animation is illustrative.
+
+Stack: Python, Pygame, HighwayEnv/Gymnasium, FastAPI and a web client.
+
+In 12 held-out Highway and Express simulations of 300 decisions each, the original SARSA checkpoint completed 10 without collision and the refined checkpoint completed 12, with no assist. This is limited simulation testing, not a real-world safety guarantee; the evaluation protocol and results are below.
+
 **Where to start**
 
 Compare DQN and SARSA using the same demonstration set. Record the seed, number of episodes and evaluation settings before comparing results. This simulator is for study only.
